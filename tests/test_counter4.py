@@ -6,6 +6,8 @@ import pytest
 
 from celus_nibbler import eat
 from celus_nibbler.errors import NoParserMatchesHeuristics, TableException
+from celus_nibbler.parsers.counter import c4
+from celus_nibbler.reader import CsvReader
 
 
 @pytest.mark.parametrize(
@@ -305,3 +307,32 @@ def test_error(file, exception):
     with pytest.raises(type(exception)) as exc:
         list(poop.records())
     assert exc.value == exception
+
+
+C4_MESSY_HEADER = "\n" * 7 + "Journal,Jan-2020,Feb-2020\nX,1,2\n"
+
+
+@pytest.mark.parametrize(
+    "parser_class",
+    [c4.BR1, c4.BR2, c4.BR3, c4.DB1, c4.DB2, c4.PR1, c4.JR1, c4.JR1a, c4.JR1GOA, c4.JR2, c4.MR1],
+)
+def test_analyze_messy_header(tmp_path, parser_class):
+    """analyze() and get_extras() should never raise an exception"""
+    path = tmp_path / "messy.csv"
+    path.write_text(C4_MESSY_HEADER)
+    sheet = CsvReader(path)[0]
+
+    parser = parser_class(sheet, "Platform1")
+    assert parser.analyze() == [{"code": "report-name-not-in-header"}]
+    assert isinstance(parser.get_extras(), dict)
+
+
+def test_eat_messy_header(tmp_path):
+    path = tmp_path / "messy.csv"
+    path.write_text(C4_MESSY_HEADER)
+
+    poop = eat(path, "Platform1", parsers=[r"static\.counter4\..*"])[0]
+    assert isinstance(poop, NoParserMatchesHeuristics)
+    assert poop.parsers_info["static.counter4.JR1.Tabular"] == [
+        {"code": "report-name-not-in-header"}
+    ]

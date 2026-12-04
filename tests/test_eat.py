@@ -1,6 +1,8 @@
 import json
 import pathlib
 
+import pytest
+
 from celus_nibbler import Poop, eat
 from celus_nibbler.definitions import Definition
 from celus_nibbler.errors import (
@@ -8,7 +10,9 @@ from celus_nibbler.errors import (
     NoParserForPlatformFound,
     NoParserMatchesHeuristics,
 )
+from celus_nibbler.parsers import get_parsers
 from celus_nibbler.parsers.dynamic import gen_parser
+from celus_nibbler.reader import CsvReader, CsvSheetReader
 
 
 def test_eat():
@@ -191,3 +195,32 @@ def test_parsers_info_of_c5_json():
             ],
         },
     }
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "\n\n\n",
+        "\n" * 7 + "Journal,Jan-2020,Feb-2020\nX,1,2\n",
+        "a\nb,c,d,e\n\nf,Jan-2020\n,,,,,,\n",
+        "a,Jan-2020,x,Feb-2020\n",
+        "a,b,Reporting_Period_Total\n",
+        "Report_Name,Report_ID,Release\nx,TR,5\n\nTitle,Jan-2020\n",
+        "Report_Name\nReport_ID,TR\n\n\nTitle,Metric_Type,Jan-2020\n",
+    ],
+)
+def test_analyze_and_extras_never_raise(tmp_path, content):
+    path = tmp_path / "messy.csv"
+    path.write_text(content)
+    sheet = CsvReader(path)[0]
+
+    parser_classes = [
+        parser for _, parser in get_parsers() if CsvSheetReader in parser.sheet_reader_classes()
+    ]
+    assert parser_classes
+
+    for parser_class in parser_classes:
+        parser = parser_class(sheet, "Platform1")
+        assert isinstance(parser.analyze(), list), parser_class
+        assert isinstance(parser.get_extras(), dict), parser_class

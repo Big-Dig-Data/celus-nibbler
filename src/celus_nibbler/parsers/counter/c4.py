@@ -70,8 +70,12 @@ class BaseCounter4Parser(BaseTabularParser):
         if rtn_coord.row < 0:
             return [{"code": "report-name-not-in-header"}]
 
+        try:
+            rtn = rtn_coord.content(self.sheet)
+        except (TableException, IndexError):
+            return [{"code": "report-name-not-in-header"}]
+
         res = []
-        rtn = rtn_coord.content(self.sheet)
         if self.REPORT_TYPE_NAME != rtn:
             res.append(
                 {
